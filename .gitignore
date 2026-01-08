@@ -1,0 +1,22 @@
+# Rust
+/target/
+Cargo.lock
+
+# WiX
+*.wixobj
+*.wixpdb
+*.msi
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Logs
+*.log
+
+# OS
+.DS_Store
+Thumbs.db

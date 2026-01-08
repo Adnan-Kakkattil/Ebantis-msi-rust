@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+    <Product Id="*" Name="Ebantis Agent Installer" Language="1033" Version="1.0.0.0" Manufacturer="Ebantis" UpgradeCode="YOUR-UPGRADE-GUID-HERE">
+        <Package InstallerVersion="200" Compressed="yes" InstallScope="perMachine" />
+        
+        <MajorUpgrade DowngradeErrorMessage="A newer version of [ProductName] is already installed." />
+        
+        <MediaTemplate />
+        
+        <!-- Extract branch_id from MSI filename and set as property -->
+        <CustomAction Id="ExtractBranchId" 
+                      Script="vbscript" 
+                      Execute="immediate">
+            <![CDATA[
+                Function ExtractBranchId
+                    Dim fso, msiFile, fileName, branchId
+                    Set fso = CreateObject("Scripting.FileSystemObject")
+                    
+                    ' Get MSI filename from SOURCEDIR
+                    msiFile = Session.Property("SOURCEDIR") & Session.Property("OriginalDatabase")
+                    fileName = fso.GetFileName(msiFile)
+                    
+                    ' Extract branch_id using regex pattern: EbantisTrack_{branch_id}.msi
+                    Dim regex, matches
+                    Set regex = CreateObject("VBScript.RegExp")
+                    regex.Pattern = "EbantisTrack_([a-fA-F0-9\-]+)\.msi"
+                    regex.IgnoreCase = True
+                    Set matches = regex.Execute(fileName)
+                    
+                    If matches.Count > 0 Then
+                        branchId = matches(0).SubMatches(0)
+                        Session.Property("BRANCH_ID") = branchId
+                    Else
+                        Session.Property("BRANCH_ID") = ""
+                    End If
+                    
+                    ExtractBranchId = branchId
+                End Function
+            ]]>
+        </CustomAction>
+        
+        <Property Id="BRANCH_ID" Value="" />
+        
+        <!-- Install directory -->
+        <Directory Id="TARGETDIR" Name="SourceDir">
+            <Directory Id="ProgramFilesFolder">
+                <Directory Id="INSTALLFOLDER" Name="EbantisV4">
+                    <Directory Id="DataFolder" Name="data">
+                        <Directory Id="EbantisV4Folder" Name="EbantisV4" />
+                    </Directory>
+                </Directory>
+            </Directory>
+            <Directory Id="ProgramDataFolder">
+                <Directory Id="ProgramDataFolder_Ebantis" Name="EbantisV4" />
+            </Directory>
+        </Directory>
+        
+        <!-- Files to include -->
+        <Feature Id="ProductFeature" Title="Ebantis Agent" Level="1">
+            <ComponentGroupRef Id="ProductComponents" />
+        </Feature>
+        
+        <!-- Custom action to set BRANCH_ID environment variable -->
+        <CustomAction Id="SetBranchIdEnv" 
+                      Property="BRANCH_ID_ENV" 
+                      Value="[BRANCH_ID]" />
+        
+        <!-- Custom action to run Rust installer -->
+        <CustomAction Id="RunInstaller" 
+                      Directory="INSTALLFOLDER"
+                      ExeCommand="cmd.exe /c set BRANCH_ID=[BRANCH_ID] &amp;&amp; ebantis_installer.exe" 
+                      Execute="deferred" 
+                      Impersonate="no" 
+                      Return="check" />
+        
+        <InstallExecuteSequence>
+            <Custom Action="ExtractBranchId" Before="InstallFiles">NOT Installed</Custom>
+            <Custom Action="SetBranchIdEnv" After="ExtractBranchId">NOT Installed</Custom>
+            <Custom Action="RunInstaller" After="InstallFiles">NOT Installed</Custom>
+        </InstallExecuteSequence>
+        
+        <UI>
+            <ProgressText Action="RunInstaller">Installing Ebantis Agent... (Branch ID: [BRANCH_ID])</ProgressText>
+        </UI>
+    </Product>
+    
+    <Fragment>
+        <ComponentGroup Id="ProductComponents" Directory="INSTALLFOLDER">
+            <Component Id="InstallerExe" Guid="*">
+                <File Id="InstallerExeFile" Source="$(var.TargetPath)" KeyPath="yes" />
+            </Component>
+        </ComponentGroup>
+    </Fragment>
+</Wix>
+
